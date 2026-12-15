@@ -1,0 +1,5 @@
+# Delta Lake tables, schema evolution and time travel
+deltalake
+
+# Local SQL queries
+duckdb
