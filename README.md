@@ -75,3 +75,22 @@ The output contains the trip count, average distance in miles, average total
 amount in USD, five example trips and a breakdown by payment type code.
 The queries include all rows, including unusual source values; no cleaning is
 performed. They read the table without changing its data or history.
+
+## Add a column and measure its execution time
+
+```powershell
+.\.venv\Scripts\python.exe transform.py
+```
+
+The script uses `deltalake` to add a nullable text column named `note`. This creates
+a new table version. Existing rows have `NULL` in the new column; the existing
+Parquet files do not need to be rewritten.
+
+`time.perf_counter()` measures only the `add_columns` call, with the result printed
+in milliseconds. Opening the table and validating the result are outside the
+measurement. The printed time is a single local measurement, not an average.
+
+Before and after the operation, the script checks the row count and SHA-256 hashes
+of the active Parquet files. It also checks that the column count increases by one.
+If `note` already exists, the operation is skipped without creating another version
+or reporting a new execution time. You can still run `query.py` after the change.
