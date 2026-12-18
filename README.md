@@ -122,3 +122,26 @@ This is different work from the metadata-only column addition.
 The script checks that only `note` disappears, the row count stays the same, and
 historical Parquet file hashes are unchanged. If `note` is absent, it skips the
 operation without creating a new version or reporting another execution time.
+
+## Add rows and measure the append time
+
+```powershell
+.\.venv\Scripts\python.exe transform.py add-rows
+```
+
+The script copies ten trips from the current table and sets their `vendorid` to
+`-1`. These are demo rows, not additional records downloaded from NYC Open Data.
+The negative vendor identifier is a marker for finding and later deleting them;
+it is not a real taxi vendor code. All other values and the current table schema
+are preserved, including `note` if that column is still present.
+
+DuckDB prepares the ten rows in a temporary in-memory table before the timer
+starts. The script then calls `write_deltalake(..., mode="append")`. The printed
+time covers writing the ten rows to a new Parquet file and committing the new
+Delta version; extension setup, row preparation and validation are excluded.
+
+The script checks that the row count increases by ten, the schema stays the same,
+and the original Parquet files remain active with unchanged contents. Following
+the previous steps, the row count changes from 500,000 to 500,010.
+If any rows with `vendorid = -1` already exist, the operation is skipped without
+creating another version or reporting another execution time.

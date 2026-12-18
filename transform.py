@@ -1,4 +1,4 @@
-"""Add or remove a Delta table column and measure the operation time."""
+"""Modify the Delta table and measure operation times."""
 
 import argparse
 import sys
@@ -101,11 +101,67 @@ def drop_column() -> None:
     print("Validation passed: row count is unchanged; historical Parquet files are intact.")
 
 
+def add_rows() -> None:
+    if not (DELTA_PATH / "_delta_log").is_dir():
+        raise FileNotFoundError("Delta table not found. Run ingest.py first.")
+
+    table = DeltaTable(DELTA_PATH)
+    version_before = table.version()
+    rows_before = table.count()
+    schema_before = table.schema().to_json()
+    files_before = parquet_hashes(table)
+    rows_to_add = 10
+
+    with duckdb.connect() as connection:
+        connection.execute("INSTALL delta")
+        connection.execute("LOAD delta")
+        connection.table_function("delta_scan", [DELTA_PATH.as_posix()]).create_view("taxi")
+        demo_count = connection.execute(
+            "SELECT count(*) FROM taxi WHERE vendorid = -1"
+        ).fetchall()[0][0]
+        if demo_count:
+            print("Demo rows (vendorid = -1) already exist. Operation skipped; no new version created.")
+            return
+
+        # Prepare ten rows in memory before measuring the append operation.
+        connection.execute("""
+            CREATE TEMP TABLE new_trips AS
+            SELECT * REPLACE (-1::BIGINT AS vendorid)
+            FROM taxi
+            ORDER BY tpep_pickup_datetime, tpep_dropoff_datetime,
+                     passenger_count, trip_distance, total_amount
+            LIMIT 10
+        """)
+        if connection.execute("SELECT count(*) FROM new_trips").fetchall()[0][0] != rows_to_add:
+            raise ValueError("Not enough source rows to prepare ten demo trips.")
+        data = connection.table("new_trips")
+
+        start = perf_counter()
+        write_deltalake(DELTA_PATH, data, mode="append")
+        elapsed_ms = (perf_counter() - start) * 1000
+
+    updated = DeltaTable(DELTA_PATH)
+    if updated.count() != rows_before + rows_to_add:
+        raise ValueError("Unexpected row count after adding demo trips.")
+    if updated.schema().to_json() != schema_before:
+        raise ValueError("Schema changed after adding demo trips.")
+    files_after = parquet_hashes(updated)
+    if any(files_after.get(path) != digest for path, digest in files_before.items()):
+        raise ValueError("Existing Parquet files changed after adding demo trips.")
+
+    print(f"Added demo trips: {rows_to_add} (marked with vendorid = -1)")
+    print(f"Operation time: {elapsed_ms:.3f} ms")
+    print(f"Version: {version_before} -> {updated.version()}")
+    print(f"Rows: {rows_before:,} -> {updated.count():,}")
+    print(f"Columns: {len(updated.schema().fields)} (unchanged)")
+    print("Validation passed: schema and existing Parquet files are unchanged.")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "operation",
-        choices=["add-column", "drop-column"],
+        choices=["add-column", "drop-column", "add-rows"],
         nargs="?",
         default="add-column",
         help="Operation to perform (default: add-column).",
@@ -114,8 +170,10 @@ if __name__ == "__main__":
     try:
         if args.operation == "add-column":
             add_column()
-        else:
+        elif args.operation == "drop-column":
             drop_column()
+        else:
+            add_rows()
     except (OSError, ValueError, duckdb.Error, DeltaError) as error:
         print(f"Transformation failed: {error}", file=sys.stderr)
         sys.exit(1)
