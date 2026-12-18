@@ -75,3 +75,97 @@ The output contains the trip count, average distance in miles, average total
 amount in USD, five example trips and a breakdown by payment type code.
 The queries include all rows, including unusual source values; no cleaning is
 performed. They read the table without changing its data or history.
+
+## Add a column and measure its execution time
+
+```powershell
+.\.venv\Scripts\python.exe transform.py add-column
+```
+
+Running `transform.py` without an argument also selects `add-column`.
+
+The script uses `deltalake` to add a nullable text column named `note`. This creates
+a new table version. Existing rows have `NULL` in the new column; the existing
+Parquet files do not need to be rewritten.
+
+`time.perf_counter()` measures only the `add_columns` call, with the result printed
+in milliseconds. Opening the table and validating the result are outside the
+measurement. The printed time is a single local measurement, not an average.
+
+Before and after the operation, the script checks the row count and SHA-256 hashes
+of the active Parquet files. It also checks that the column count increases by one.
+If `note` already exists, the operation is skipped without creating another version
+or reporting a new execution time. You can still run `query.py` after the change.
+
+## Remove the column and measure its execution time
+
+After adding `note`, run:
+
+```powershell
+.\.venv\Scripts\python.exe transform.py drop-column
+```
+
+The installed `deltalake` version does not expose a direct drop-column operation.
+The script reads the current Delta table through DuckDB's `delta` extension,
+selects all columns except `note`, and writes the result using `deltalake` with
+`mode="overwrite"` and `schema_mode="overwrite"`.
+
+This rewrites the current data into new Parquet files and creates a new version
+in the existing table history. It does not delete the table or its transaction
+log. The old Parquet files remain available for reading earlier versions.
+
+The printed time measures the `write_deltalake` call, including reading and
+rewriting the data and committing the change. Installing/loading the extension,
+preparing the query and validating the result are outside the measurement.
+This is different work from the metadata-only column addition.
+
+The script checks that only `note` disappears, the row count stays the same, and
+historical Parquet file hashes are unchanged. If `note` is absent, it skips the
+operation without creating a new version or reporting another execution time.
+
+## Add rows and measure the append time
+
+```powershell
+.\.venv\Scripts\python.exe transform.py add-rows
+```
+
+The script copies ten trips from the current table and sets their `vendorid` to
+`-1`. These are demo rows, not additional records downloaded from NYC Open Data.
+The negative vendor identifier is a marker for finding and later deleting them;
+it is not a real taxi vendor code. All other values and the current table schema
+are preserved, including `note` if that column is still present.
+
+DuckDB prepares the ten rows in a temporary in-memory table before the timer
+starts. The script then calls `write_deltalake(..., mode="append")`. The printed
+time covers writing the ten rows to a new Parquet file and committing the new
+Delta version; extension setup, row preparation and validation are excluded.
+
+The script checks that the row count increases by ten, the schema stays the same,
+and the original Parquet files remain active with unchanged contents. Following
+the previous steps, the row count changes from 500,000 to 500,010.
+If any rows with `vendorid = -1` already exist, the operation is skipped without
+creating another version or reporting another execution time.
+
+## Delete the demo rows and measure the operation time
+
+After running `add-rows`, run:
+
+```powershell
+.\.venv\Scripts\python.exe transform.py delete-rows
+```
+
+The script counts the demo rows with `vendorid = -1`, then removes them with
+`DeltaTable.delete("vendorid = -1")`. The timer measures only the `delete` call;
+opening the table, counting the demo rows, extension setup and validation are
+outside the measurement. Following the previous steps, the row count changes
+from 500,010 back to 500,000 and the table gets another version.
+
+Delta Lake removes the matching rows from the current table. If a Parquet file
+contains only matching rows, it can be removed from the active file list without
+rewriting the other files. Files containing a mix of matching and remaining rows
+may need to be rewritten. Historical files are retained for time travel.
+
+The script checks the expected row count decrease, absence of demo rows, unchanged
+schema and unchanged historical Parquet file contents. A repeated `delete-rows`
+is skipped when no demo rows remain, without creating a new version or reporting
+another execution time.
