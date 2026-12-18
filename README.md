@@ -79,8 +79,10 @@ performed. They read the table without changing its data or history.
 ## Add a column and measure its execution time
 
 ```powershell
-.\.venv\Scripts\python.exe transform.py
+.\.venv\Scripts\python.exe transform.py add-column
 ```
+
+Running `transform.py` without an argument also selects `add-column`.
 
 The script uses `deltalake` to add a nullable text column named `note`. This creates
 a new table version. Existing rows have `NULL` in the new column; the existing
@@ -94,3 +96,29 @@ Before and after the operation, the script checks the row count and SHA-256 hash
 of the active Parquet files. It also checks that the column count increases by one.
 If `note` already exists, the operation is skipped without creating another version
 or reporting a new execution time. You can still run `query.py` after the change.
+
+## Remove the column and measure its execution time
+
+After adding `note`, run:
+
+```powershell
+.\.venv\Scripts\python.exe transform.py drop-column
+```
+
+The installed `deltalake` version does not expose a direct drop-column operation.
+The script reads the current Delta table through DuckDB's `delta` extension,
+selects all columns except `note`, and writes the result using `deltalake` with
+`mode="overwrite"` and `schema_mode="overwrite"`.
+
+This rewrites the current data into new Parquet files and creates a new version
+in the existing table history. It does not delete the table or its transaction
+log. The old Parquet files remain available for reading earlier versions.
+
+The printed time measures the `write_deltalake` call, including reading and
+rewriting the data and committing the change. Installing/loading the extension,
+preparing the query and validating the result are outside the measurement.
+This is different work from the metadata-only column addition.
+
+The script checks that only `note` disappears, the row count stays the same, and
+historical Parquet file hashes are unchanged. If `note` is absent, it skips the
+operation without creating a new version or reporting another execution time.
