@@ -8,6 +8,7 @@ from deltalake import DeltaTable, write_deltalake
 from deltalake.exceptions import DeltaError
 
 from download_dataset import OUTPUT_PATH, validate_csv
+from results import reset_results
 
 
 DELTA_PATH = OUTPUT_PATH.parent.parent / "delta" / "yellow_taxi"
@@ -58,9 +59,11 @@ def ingest() -> None:
     if table.count() != row_count:
         raise ValueError("The Delta row count does not match the CSV.")
 
+    reset_results()
     print(f"Delta table: {DELTA_PATH}")
     print(f"Version: {table.version()}")
     print(f"Rows: {table.count():,}; columns: {len(table.schema().fields)}")
+    print("Started a new results.csv for this table.")
 
 
 if __name__ == "__main__":
