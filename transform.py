@@ -11,6 +11,8 @@ from deltalake import DeltaTable, write_deltalake
 from deltalake.exceptions import DeltaError
 from deltalake.schema import Field, PrimitiveType
 
+from results import save_result
+
 
 DELTA_PATH = Path(__file__).resolve().parent / "data" / "delta" / "yellow_taxi"
 
@@ -50,12 +52,18 @@ def add_column() -> None:
     if len(updated.schema().fields) != columns_before + 1:
         raise ValueError("Unexpected column count after adding the column.")
 
+    save_result(
+        "add-column", version_before, updated.version(),
+        rows_before, updated.count(), columns_before, len(updated.schema().fields),
+        duration_ms=elapsed_ms,
+    )
     print("Added nullable string column: note")
     print(f"Operation time: {elapsed_ms:.3f} ms")
     print(f"Version: {version_before} -> {updated.version()}")
     print(f"Columns: {columns_before} -> {len(updated.schema().fields)}")
     print(f"Rows: {rows_before:,} -> {updated.count():,}")
     print("Validation passed: row count and Parquet file contents are unchanged.")
+    print("Result saved to results.csv.")
 
 
 def drop_column() -> None:
@@ -93,12 +101,18 @@ def drop_column() -> None:
     if parquet_hashes(previous) != files_before:
         raise ValueError("Historical Parquet files changed after removing the column.")
 
+    save_result(
+        "drop-column", version_before, updated.version(),
+        rows_before, updated.count(), len(columns_before), len(updated.schema().fields),
+        duration_ms=elapsed_ms,
+    )
     print("Removed column: note (data rewritten without this column)")
     print(f"Operation time: {elapsed_ms:.3f} ms")
     print(f"Version: {version_before} -> {updated.version()}")
     print(f"Columns: {len(columns_before)} -> {len(updated.schema().fields)}")
     print(f"Rows: {rows_before:,} -> {updated.count():,}")
     print("Validation passed: row count is unchanged; historical Parquet files are intact.")
+    print("Result saved to results.csv.")
 
 
 def add_rows() -> None:
@@ -149,12 +163,18 @@ def add_rows() -> None:
     if any(files_after.get(path) != digest for path, digest in files_before.items()):
         raise ValueError("Existing Parquet files changed after adding demo trips.")
 
+    save_result(
+        "add-rows", version_before, updated.version(),
+        rows_before, updated.count(), len(table.schema().fields), len(updated.schema().fields),
+        duration_ms=elapsed_ms,
+    )
     print(f"Added demo trips: {rows_to_add} (marked with vendorid = -1)")
     print(f"Operation time: {elapsed_ms:.3f} ms")
     print(f"Version: {version_before} -> {updated.version()}")
     print(f"Rows: {rows_before:,} -> {updated.count():,}")
     print(f"Columns: {len(updated.schema().fields)} (unchanged)")
     print("Validation passed: schema and existing Parquet files are unchanged.")
+    print("Result saved to results.csv.")
 
 
 def delete_rows() -> None:
@@ -198,12 +218,18 @@ def delete_rows() -> None:
     if parquet_hashes(previous) != files_before:
         raise ValueError("Historical Parquet files changed after deleting demo trips.")
 
+    save_result(
+        "delete-rows", version_before, updated.version(),
+        rows_before, updated.count(), len(previous.schema().fields), len(updated.schema().fields),
+        duration_ms=elapsed_ms,
+    )
     print(f"Deleted demo trips: {demo_count} (vendorid = -1)")
     print(f"Operation time: {elapsed_ms:.3f} ms")
     print(f"Version: {version_before} -> {updated.version()}")
     print(f"Rows: {rows_before:,} -> {updated.count():,}")
     print(f"Columns: {len(updated.schema().fields)} (unchanged)")
     print("Validation passed: no demo rows remain; schema and historical Parquet files are intact.")
+    print("Result saved to results.csv.")
 
 
 if __name__ == "__main__":

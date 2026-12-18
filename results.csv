@@ -1,0 +1,9 @@
+operation,version_before,version_after,duration_ms,rows_before,rows_after,columns_before,columns_after,validation_ok
+add-column,0,1,14.031,500000,500000,21,22,true
+drop-column,1,2,179.471,500000,500000,22,21,true
+add-rows,2,3,22.243,500000,500010,21,21,true
+delete-rows,3,4,19.828,500010,500000,21,21,true
+validate-add-column,0,1,,500000,500000,21,22,true
+validate-drop-column,1,2,,500000,500000,22,21,true
+validate-add-rows,2,3,,500000,500010,21,21,true
+validate-delete-rows,3,4,,500010,500000,21,21,true
