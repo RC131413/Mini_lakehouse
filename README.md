@@ -59,3 +59,19 @@ The table directory contains Parquet data files and the `_delta_log/` transactio
 log. It is generated locally and ignored; leave it out of the submission ZIP.
 The import stops if the target directory already exists, so rerunning it cannot
 overwrite a table or its history.
+
+## Query the Delta Lake table
+
+```powershell
+.\.venv\Scripts\python.exe query.py
+```
+
+The script installs and loads DuckDB's `delta` extension, then uses `delta_scan`
+to read the current Delta table directly. The extension is downloaded on first
+use, which requires internet access; later runs reuse the installed extension.
+It is a DuckDB extension, not another package in `requirements.txt`.
+
+The output contains the trip count, average distance in miles, average total
+amount in USD, five example trips and a breakdown by payment type code.
+The queries include all rows, including unusual source values; no cleaning is
+performed. They read the table without changing its data or history.
