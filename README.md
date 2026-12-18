@@ -169,3 +169,42 @@ The script checks the expected row count decrease, absence of demo rows, unchang
 schema and unchanged historical Parquet file contents. A repeated `delete-rows`
 is skipped when no demo rows remain, without creating a new version or reporting
 another execution time.
+
+## Query earlier versions (time travel)
+
+After completing the four transformations in order, run:
+
+```powershell
+.\.venv\Scripts\python.exe query.py --history
+```
+
+The history demonstration uses DuckDB's `delta_scan(..., version => N)` to query
+the earlier snapshots directly. `deltalake` is used only to check the latest
+version number; all displayed data and counts are read by DuckDB.
+
+The output includes:
+
+- Versions 0-4 with their actual row counts, column counts, presence of `note`,
+  and counts of demo rows (`vendorid = -1`).
+- A comparison of the demo row count in version 3 and the current version.
+- The ten demo trips read from version 3, even after their deletion.
+- Five rows from version 1 including `note`, even after the column was removed.
+  Its historical values are `NULL` because no notes were entered.
+
+For the documented sequence, the expected states are:
+
+| Version | Operation | Rows | Columns | `note` present | Demo rows |
+| --- | --- | ---: | ---: | --- | ---: |
+| 0 | Import CSV | 500,000 | 21 | No | 0 |
+| 1 | Add `note` | 500,000 | 22 | Yes | 0 |
+| 2 | Remove `note` | 500,000 | 21 | No | 0 |
+| 3 | Add demo trips | 500,010 | 21 | No | 10 |
+| 4 | Delete demo trips | 500,000 | 21 | No | 0 |
+
+This demonstration expects the four transformations in the order shown above;
+before version 4 exists, it prints a message asking you to complete them. These
+queries only read history: they do not restore an old snapshot, change any data
+or create another Delta version. Retain the old Parquet and transaction log files
+so that historical versions remain readable.
+
+Running `query.py` without `--history` still shows the current-table summaries.
