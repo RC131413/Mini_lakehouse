@@ -145,3 +145,27 @@ and the original Parquet files remain active with unchanged contents. Following
 the previous steps, the row count changes from 500,000 to 500,010.
 If any rows with `vendorid = -1` already exist, the operation is skipped without
 creating another version or reporting another execution time.
+
+## Delete the demo rows and measure the operation time
+
+After running `add-rows`, run:
+
+```powershell
+.\.venv\Scripts\python.exe transform.py delete-rows
+```
+
+The script counts the demo rows with `vendorid = -1`, then removes them with
+`DeltaTable.delete("vendorid = -1")`. The timer measures only the `delete` call;
+opening the table, counting the demo rows, extension setup and validation are
+outside the measurement. Following the previous steps, the row count changes
+from 500,010 back to 500,000 and the table gets another version.
+
+Delta Lake removes the matching rows from the current table. If a Parquet file
+contains only matching rows, it can be removed from the active file list without
+rewriting the other files. Files containing a mix of matching and remaining rows
+may need to be rewritten. Historical files are retained for time travel.
+
+The script checks the expected row count decrease, absence of demo rows, unchanged
+schema and unchanged historical Parquet file contents. A repeated `delete-rows`
+is skipped when no demo rows remain, without creating a new version or reporting
+another execution time.

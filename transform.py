@@ -157,11 +157,60 @@ def add_rows() -> None:
     print("Validation passed: schema and existing Parquet files are unchanged.")
 
 
+def delete_rows() -> None:
+    if not (DELTA_PATH / "_delta_log").is_dir():
+        raise FileNotFoundError("Delta table not found. Run ingest.py first.")
+
+    table = DeltaTable(DELTA_PATH)
+    version_before = table.version()
+    rows_before = table.count()
+    schema_before = table.schema().to_json()
+    files_before = parquet_hashes(table)
+
+    with duckdb.connect() as connection:
+        connection.execute("INSTALL delta")
+        connection.execute("LOAD delta")
+        demo_count = connection.execute(
+            "SELECT count(*) FROM delta_scan(?) WHERE vendorid = -1",
+            [DELTA_PATH.as_posix()],
+        ).fetchall()[0][0]
+        if not demo_count:
+            print("No demo rows (vendorid = -1) found. Operation skipped; no new version created.")
+            return
+
+        start = perf_counter()
+        table.delete("vendorid = -1")
+        elapsed_ms = (perf_counter() - start) * 1000
+
+        remaining_demo_rows = connection.execute(
+            "SELECT count(*) FROM delta_scan(?) WHERE vendorid = -1",
+            [DELTA_PATH.as_posix()],
+        ).fetchall()[0][0]
+
+    updated = DeltaTable(DELTA_PATH)
+    if updated.count() != rows_before - demo_count:
+        raise ValueError("Unexpected row count after deleting demo trips.")
+    if remaining_demo_rows:
+        raise ValueError("Some demo trips remain after deletion.")
+    if updated.schema().to_json() != schema_before:
+        raise ValueError("Schema changed after deleting demo trips.")
+    previous = DeltaTable(DELTA_PATH, version=version_before)
+    if parquet_hashes(previous) != files_before:
+        raise ValueError("Historical Parquet files changed after deleting demo trips.")
+
+    print(f"Deleted demo trips: {demo_count} (vendorid = -1)")
+    print(f"Operation time: {elapsed_ms:.3f} ms")
+    print(f"Version: {version_before} -> {updated.version()}")
+    print(f"Rows: {rows_before:,} -> {updated.count():,}")
+    print(f"Columns: {len(updated.schema().fields)} (unchanged)")
+    print("Validation passed: no demo rows remain; schema and historical Parquet files are intact.")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "operation",
-        choices=["add-column", "drop-column", "add-rows"],
+        choices=["add-column", "drop-column", "add-rows", "delete-rows"],
         nargs="?",
         default="add-column",
         help="Operation to perform (default: add-column).",
@@ -172,8 +221,10 @@ if __name__ == "__main__":
             add_column()
         elif args.operation == "drop-column":
             drop_column()
-        else:
+        elif args.operation == "add-rows":
             add_rows()
+        else:
+            delete_rows()
     except (OSError, ValueError, duckdb.Error, DeltaError) as error:
         print(f"Transformation failed: {error}", file=sys.stderr)
         sys.exit(1)
