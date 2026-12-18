@@ -224,3 +224,6 @@ __marimo__/
 
 # Downloaded source data
 /data/raw/
+
+# Generated Delta Lake tables
+/data/delta/

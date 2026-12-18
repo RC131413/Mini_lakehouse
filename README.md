@@ -21,8 +21,8 @@ It orders the sample by the source row identifier (`:id`); this is not a random
 or representative sample of the whole year. The public source can change over time.
 
 The CSV is checked for the expected column names, the number of fields in each
-row and exactly 500,000 data rows. Column types and values will be checked during
-the Delta Lake import in the next project step.
+row and exactly 500,000 data rows. Column types are assigned during the Delta Lake
+import described below.
 
 Internet access is needed for the first download. Later runs validate and reuse
 the local CSV without a network request. An incomplete or invalid download is
@@ -31,3 +31,31 @@ move it aside before retrying the download.
 
 The `data/raw/` directory is ignored. Leave the downloaded CSV out of the submission
 ZIP; it can be recreated by running the script.
+
+## Import into Delta Lake
+
+After downloading the CSV, install the dependencies and run the import:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe ingest.py
+```
+
+DuckDB reads the CSV with explicit column types and passes the data directly to
+`deltalake`, which creates the table at `data/delta/yellow_taxi/`. PyArrow is not
+needed. All 21 original columns are kept:
+
+- Dates and times: `TIMESTAMP` (without a time zone).
+- Counts and numeric codes: `BIGINT`.
+- Distances and coordinates: `DOUBLE`.
+- Monetary values: `DECIMAL(12,2)`.
+- The text flag and location identifiers: `VARCHAR`.
+
+Empty CSV fields become `NULL`. Rows are not filtered or deduplicated.
+The script checks that the table has the same number of rows as the CSV and prints
+its path, version, row count and column count. The initial table version is `0`.
+
+The table directory contains Parquet data files and the `_delta_log/` transaction
+log. It is generated locally and ignored; leave it out of the submission ZIP.
+The import stops if the target directory already exists, so rerunning it cannot
+overwrite a table or its history.

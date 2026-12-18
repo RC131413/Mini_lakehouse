@@ -1,5 +1,5 @@
 # Delta Lake tables, schema evolution and time travel
-deltalake
+deltalake==1.7.0
 
 # Local SQL queries
-duckdb
+duckdb==2.0.1
